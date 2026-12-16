@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f3d2a">
+  <title>Truco do Paulo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== Tela inicial ===== -->
+<div id="home" class="screen">
+  <div class="home-box">
+    <h1><span class="logo-suit">♣</span> Truco do Paulo</h1>
+    <p class="sub">Truco Mineiro · 1x1 ou 2x2 · com chat e voz</p>
+
+    <label class="field">Seu apelido
+      <input id="nick" maxlength="20" autocomplete="nickname" placeholder="Ex.: Zé da Viola">
+    </label>
+
+    <div id="inviteBox" class="panel hidden">
+      <h2>Você foi convidado para a sala <b id="inviteCode"></b></h2>
+      <button id="btnJoinInvite" class="btn primary big">Entrar na sala</button>
+    </div>
+
+    <div class="home-grid">
+      <div class="panel">
+        <h2>Criar sala</h2>
+        <div class="seg" id="createMode">
+          <button data-mode="2">1 contra 1</button>
+          <button data-mode="4" class="on">2 contra 2</button>
+        </div>
+        <button id="btnCreate" class="btn primary">Criar sala</button>
+        <button id="btnSolo" class="btn">🤖 Jogar sozinho contra robôs</button>
+      </div>
+      <div class="panel">
+        <h2>Entrar numa sala</h2>
+        <input id="joinCode" class="code-input" maxlength="4" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off">
+        <button id="btnJoin" class="btn">Entrar</button>
+      </div>
+    </div>
+    <p id="homeErr" class="err"></p>
+
+    <details class="rules">
+      <summary>Como funciona o jogo</summary>
+      <ul>
+        <li>Baralho de 28 cartas: A, 2, 3, J, Q e K de todos os naipes, mais as manilhas. Cada jogador recebe 3 cartas.</li>
+        <li><b>Manilhas</b>, da mais forte para a mais fraca: <b>4♣ Zap</b>, <b class="red">7♥ Sete copas</b>, <b>A♠ Espadilha</b>, <b class="red">7♦ Sete ouros</b> e <b>★ Três e meio</b> (o coringa).</li>
+        <li>Depois: 3, 2, A, K, J, Q. O naipe não importa nas cartas comuns.</li>
+        <li>Ganha a mão quem fizer 2 de 3 rodadas. Se a 1ª empatar, quem ganhar a 2ª leva.</li>
+        <li>A mão vale <b>1</b>. <b>Truco</b> = 3, <b>Seis</b> = 6, <b>Nove</b> = 9, <b>Doze</b> = 12. Quem corre entrega o valor anterior.</li>
+        <li><b>Tento de pomada e cheiro</b>: quem ganhar a primeira mão da partida leva 1 ponto a mais.</li>
+        <li>Partida até <b>12 pontos</b>.</li>
+        <li><b>Mão de onze</b>: o time com 11 vê as cartas do parceiro e decide jogar (vale 3) ou correr (adversário ganha 1). Não vale truco.</li>
+        <li>A partir da 2ª rodada dá para jogar carta <b>coberta</b> (virada para baixo, não vale nada).</li>
+        <li>Sem gente suficiente? Coloque <b>robôs</b> nos lugares vazios, ou use "Jogar sozinho".</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<!-- ===== Sala ===== -->
+<div id="room" class="screen hidden">
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnLeave" class="icon-btn" title="Sair da sala">⟵</button>
+      <button id="btnCopy" class="room-code" title="Copiar link de convite">Sala <b id="roomCode"></b> <span class="copy-hint">🔗 convidar</span></button>
+    </div>
+    <div id="scoreboard" class="scoreboard"></div>
+    <div class="tb-right">
+      <button id="btnMic" class="icon-btn" title="Ligar/desligar microfone">🎙️</button>
+      <button id="btnSpeaker" class="icon-btn" title="Silenciar/ouvir os outros">🔊</button>
+      <button id="btnChatToggle" class="icon-btn chat-toggle" title="Chat">💬<span id="unread" class="badge hidden"></span></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <!-- Lobby -->
+      <div id="lobby" class="hidden">
+        <h2>Escolham os lugares</h2>
+        <div class="seg" id="lobbyMode">
+          <button data-mode="2">1 contra 1</button>
+          <button data-mode="4">2 contra 2</button>
+        </div>
+        <div id="seats" class="seats"></div>
+        <div id="watchers" class="watchers"></div>
+        <button id="btnFillBots" class="btn">🤖 Completar com robôs</button>
+        <button id="btnStart" class="btn primary big">Começar partida</button>
+        <p id="lobbyHint" class="hint"></p>
+      </div>
+
+      <!-- Mesa -->
+      <div id="table" class="hidden">
+        <div id="felt" class="felt">
+          <div class="pos top" id="pos-top"></div>
+          <div class="pos left" id="pos-left"></div>
+          <div class="pos right" id="pos-right"></div>
+          <div class="center">
+            <div id="trickInfo" class="trick-info"></div>
+            <div id="pile" class="pile"></div>
+          </div>
+        </div>
+        <div id="status" class="status"></div>
+        <div id="actions" class="actions"></div>
+        <div class="me-area">
+          <div id="myTag" class="mytag"></div>
+          <div id="myHand" class="hand"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="chatPanel" class="chat">
+      <div class="chat-head">Chat <button id="btnChatClose" class="icon-btn small">✕</button></div>
+      <div id="messages" class="messages"></div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" maxlength="300" placeholder="Mensagem..." autocomplete="off">
+        <button class="btn">Enviar</button>
+      </form>
+    </aside>
+  </main>
+
+  <div id="shout" class="shout hidden"></div>
+  <button id="btnUnlockAudio" class="unlock hidden">🔈 Toque aqui para ouvir as vozes</button>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="audios" hidden></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="client.js"></script>
+</body>
+</html>
