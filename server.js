@@ -6,6 +6,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { TrucoGame, LADDER_NAMES } = require('./game');
 const { botAction, BOT_NAMES, BOT_TAUNTS } = require('./bots');
+const attachPoker = require('./poker-server');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -13,6 +14,7 @@ const server = http.createServer(app);
 const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 1e5 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/poker', (req, res) => res.sendFile(path.join(__dirname, 'public', 'poker.html')));
 app.get('/health', (req, res) => res.send('ok'));
 app.get('/config', (req, res) => {
   const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -473,5 +475,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => detach(socket));
 });
+
+attachPoker(io);
 
 server.listen(PORT, () => console.log(`Truco do Paulo rodando em http://localhost:${PORT}`));

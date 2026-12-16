@@ -1,12 +1,12 @@
 {
   "name": "truco-do-paulo",
   "version": "1.0.0",
-  "description": "Truco do Paulo: Truco Mineiro online para jogar com os amigos",
+  "description": "Truco do Paulo: Truco Mineiro e Poker online para jogar com os amigos",
   "main": "server.js",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/regras.test.js"
+    "test": "node tests/regras.test.js && node tests/poker.test.js"
   },
   "engines": {
     "node": ">=18"
