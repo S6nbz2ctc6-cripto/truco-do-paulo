@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f3d2a">
+  <title>Poker do Paulo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="poker.css">
+</head>
+<body class="poker">
+
+<!-- ===== Tela inicial ===== -->
+<div id="home" class="screen">
+  <div class="home-box">
+    <a class="switch-game" href="/">♣ Ir para o Truco do Paulo</a>
+    <h1><span class="logo-suit">♠</span> Poker do Paulo</h1>
+    <p class="sub">Texas Hold'em · de 2 a 8 jogadores · fichas de mentira · com chat e voz</p>
+
+    <label class="field">Seu apelido
+      <input id="nick" maxlength="20" autocomplete="nickname" placeholder="Ex.: Zé da Viola">
+    </label>
+
+    <div id="inviteBox" class="panel hidden">
+      <h2>Você foi convidado para a mesa <b id="inviteCode"></b></h2>
+      <button id="btnJoinInvite" class="btn primary big">Entrar na mesa</button>
+    </div>
+
+    <div class="home-grid">
+      <div class="panel">
+        <h2>Criar mesa</h2>
+        <button id="btnCreate" class="btn primary">Criar mesa e chamar os amigos</button>
+        <div class="solo-row">
+          <span>Contra</span>
+          <select id="soloCount">
+            <option value="1">1 robô</option>
+            <option value="2">2 robôs</option>
+            <option value="3">3 robôs</option>
+            <option value="4">4 robôs</option>
+            <option value="5" selected>5 robôs</option>
+            <option value="6">6 robôs</option>
+            <option value="7">7 robôs</option>
+          </select>
+        </div>
+        <button id="btnSolo" class="btn">🤖 Jogar sozinho contra robôs</button>
+      </div>
+      <div class="panel">
+        <h2>Entrar numa mesa</h2>
+        <input id="joinCode" class="code-input" maxlength="4" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off">
+        <button id="btnJoin" class="btn">Entrar</button>
+      </div>
+    </div>
+    <p id="homeErr" class="err"></p>
+
+    <details class="rules">
+      <summary>Como funciona o jogo</summary>
+      <ul>
+        <li>É um <b>torneio</b>: todo mundo começa com <b>1000 fichas</b> (de mentira). Quem ficar sem fichas sai; o último que sobrar é o campeão.</li>
+        <li>Cada um recebe <b>2 cartas</b> fechadas. Na mesa abrem 5 cartas: o <b>flop</b> (3), o <b>turn</b> (1) e o <b>river</b> (1).</li>
+        <li>Vale a melhor combinação de 5 cartas entre as suas 2 e as 5 da mesa.</li>
+        <li>Na sua vez: <b>Desistir</b>, <b>Mesa</b> (passar sem apostar), <b>Pagar</b> a aposta, <b>Apostar/Aumentar</b> ou ir de <b>All-in</b> (todas as fichas).</li>
+        <li><b>Blinds</b>: os dois jogadores depois do dealer (D) põem apostas obrigatórias. Os blinds sobem a cada 10 mãos.</li>
+        <li>Você tem 45 segundos por jogada. Se o tempo acabar, o jogo dá mesa ou desiste por você.</li>
+      </ul>
+      <p class="rank-title">Mãos, da melhor para a pior:</p>
+      <ol class="ranks">
+        <li><b>Straight flush</b>: sequência do mesmo naipe (ex.: 9♥ 8♥ 7♥ 6♥ 5♥)</li>
+        <li><b>Quadra</b>: 4 cartas iguais</li>
+        <li><b>Full house</b>: uma trinca e um par</li>
+        <li><b>Flush</b>: 5 cartas do mesmo naipe</li>
+        <li><b>Sequência</b>: 5 cartas seguidas (ex.: 8 7 6 5 4)</li>
+        <li><b>Trinca</b>: 3 cartas iguais</li>
+        <li><b>Dois pares</b></li>
+        <li><b>Par</b></li>
+        <li><b>Carta alta</b></li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<!-- ===== Sala ===== -->
+<div id="room" class="screen hidden">
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnLeave" class="icon-btn" title="Sair da mesa">⟵</button>
+      <button id="btnCopy" class="room-code" title="Copiar link de convite">Mesa <b id="roomCode"></b> <span class="copy-hint">🔗 convidar</span></button>
+    </div>
+    <div id="scoreboard" class="scoreboard"></div>
+    <div class="tb-right">
+      <button id="btnMic" class="icon-btn" title="Ligar/desligar microfone">🎙️</button>
+      <button id="btnSpeaker" class="icon-btn" title="Silenciar/ouvir os outros">🔊</button>
+      <button id="btnChatToggle" class="icon-btn chat-toggle" title="Chat">💬<span id="unread" class="badge hidden"></span></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <!-- Lobby -->
+      <div id="lobby" class="hidden">
+        <h2>Escolham os lugares</h2>
+        <div id="seats" class="seats pk-seats"></div>
+        <div id="watchers" class="watchers"></div>
+        <button id="btnFillBots" class="btn">🤖 Completar com robôs</button>
+        <button id="btnStart" class="btn primary big">Começar torneio</button>
+        <p id="lobbyHint" class="hint"></p>
+        <div id="winsBox" class="wins-box"></div>
+      </div>
+
+      <!-- Mesa -->
+      <div id="table" class="hidden">
+        <div id="felt" class="felt pk-felt">
+          <div id="ring"></div>
+          <div class="pk-center">
+            <div id="board" class="board"></div>
+            <div id="potInfo" class="pot-info"></div>
+            <div id="streetInfo" class="street-info"></div>
+          </div>
+        </div>
+        <div id="status" class="status"></div>
+        <div id="actions" class="actions pk-actions"></div>
+        <div id="raiseBox" class="raise-box hidden">
+          <div class="raise-quick" id="raiseQuick"></div>
+          <div class="raise-row">
+            <input id="raiseRange" type="range" step="1">
+            <input id="raiseNum" type="number" inputmode="numeric">
+          </div>
+        </div>
+        <div id="myHandName" class="hint"></div>
+        <div id="endRow" class="end-row"></div>
+      </div>
+    </section>
+
+    <aside id="chatPanel" class="chat">
+      <div class="chat-head">Chat <button id="btnChatClose" class="icon-btn small">✕</button></div>
+      <div id="messages" class="messages"></div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" maxlength="300" placeholder="Mensagem..." autocomplete="off">
+        <button class="btn">Enviar</button>
+      </form>
+    </aside>
+  </main>
+
+  <div id="shout" class="shout hidden"></div>
+  <button id="btnUnlockAudio" class="unlock hidden">🔈 Toque aqui para ouvir as vozes</button>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="audios" hidden></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="poker-client.js"></script>
+</body>
+</html>

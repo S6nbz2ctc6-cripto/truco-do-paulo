@@ -1,0 +1,96 @@
+/* ---------- Poker do Paulo ---------- */
+body.poker { --felt: #155d7a; --felt-dark: #0b3a4f; }
+body.poker #home { background: radial-gradient(ellipse at top, #1d4f5e, var(--bg) 70%); }
+
+.switch-game, .game-link {
+  display: block; text-align: center; color: var(--accent); text-decoration: none; font-weight: 700;
+  background: var(--bg2); border: 1px solid #23573e; border-radius: var(--radius); padding: 10px 14px;
+}
+.switch-game:hover, .game-link:hover { filter: brightness(1.2); }
+.solo-row { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.solo-row select { flex: 1; font: inherit; padding: 8px; border-radius: 10px; background: #0c2f20; color: var(--ink); border: 1px solid #2a6a4b; }
+.rank-title { margin: 10px 0 4px; font-weight: 600; }
+.ranks li { margin: 4px 0; color: #d8e6dc; }
+
+/* lobby */
+.pk-seats { grid-template-columns: repeat(4, minmax(120px, 170px)); }
+.pk-seats .seat { border-color: #2a6a4b; }
+.wins-box { min-width: 240px; background: var(--bg2); border-radius: var(--radius); padding: 10px 14px; }
+.wins-box:empty { display: none; }
+.wins-title { font-weight: 700; margin-bottom: 6px; }
+.wins-row { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.pk-blinds .pts, .pk-chips .pts { font-size: 1.05rem; }
+.pk-chips { border-left: 4px solid var(--accent); }
+.pk-blinds { border-left: 4px solid #57b07f; }
+.msg .who.pk { color: var(--accent); }
+
+/* mesa */
+.pk-felt { border-radius: 50% / 42%; flex: none; height: clamp(420px, 62vh, 600px); min-height: 0; max-height: none; overflow: visible; margin: 8px 6px; }
+#ring { position: absolute; inset: 0; }
+.pk-seat {
+  position: absolute; transform: translate(-50%, -50%); z-index: 2;
+  background: rgba(8, 22, 16, .88); border: 2px solid #2a5a45; border-radius: 12px;
+  padding: 5px 9px; min-width: 104px; max-width: 140px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.pk-seat.me { border-color: var(--accent); max-width: 170px; }
+.pk-seat.turn { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242,182,50,.35); animation: pulse 1.2s infinite; }
+.pk-seat.folded { opacity: .5; }
+.pk-seat.out { opacity: .35; }
+.pk-seat.winner { border-color: #6ee27a; box-shadow: 0 0 18px rgba(110,226,122,.6); }
+.pk-name { font-weight: 700; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pk-chips-line { font-size: .8rem; color: var(--accent); font-weight: 600; }
+.pk-cards { display: flex; gap: 3px; }
+.pk-cards .card.mini { --cw: 34px; }
+.pk-cards.mine .card.mini { --cw: 54px; }
+.pk-cards.folded { opacity: .45; }
+#myHandName { min-height: 1.3em; }
+.pk-last { font-size: .75rem; background: rgba(255,255,255,.1); border-radius: 8px; padding: 1px 7px; white-space: nowrap; }
+.pk-last.win { background: #2e7d32; font-weight: 700; }
+.pk-bet {
+  position: absolute; transform: translate(-50%, -50%); z-index: 1;
+  background: #f4efe3; color: #1d1d1d; font-weight: 800; font-size: .8rem; border-radius: 12px; padding: 2px 8px;
+  box-shadow: 0 0 0 3px #c62828, 0 2px 6px rgba(0,0,0,.4);
+}
+.pk-dealer {
+  position: absolute; transform: translate(-50%, -50%); z-index: 1;
+  width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #222; font-weight: 900; font-size: .8rem;
+  display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.5);
+}
+.timer-bar { width: 100%; height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+.timer-fill { height: 100%; background: var(--accent); transition: width .5s linear; }
+.timer-fill.low { background: #e53935; }
+
+.pk-center { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.board { display: flex; gap: 6px; }
+.board .card.small { --cw: 52px; }
+.slot-empty { background: rgba(255,255,255,.06); border: 2px dashed rgba(255,255,255,.18); box-shadow: none; }
+.pot-info { background: rgba(0,0,0,.5); border-radius: 20px; padding: 4px 14px; font-weight: 800; min-height: 1.6em; }
+.pot-info:empty { visibility: hidden; }
+.street-info { color: var(--muted); font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+
+.end-row { display: flex; justify-content: center; padding: 6px 0 10px; }
+.end-row .small-end { background: transparent; border-color: #2f6a4e; font-weight: 400; font-size: .85rem; opacity: .7; }
+.raise-box { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.raise-quick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.chip-btn { padding: 6px 12px; font-size: .9rem; }
+.raise-row { display: flex; gap: 10px; align-items: center; width: min(420px, 92vw); }
+.raise-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.raise-row input[type=number] { width: 96px; padding: 8px; border-radius: 10px; background: #0c2f20; color: var(--ink); border: 1px solid #2a6a4b; text-align: center; font-weight: 700; }
+.countdown { color: #ff8a80; }
+.hand .card.folded { opacity: .45; }
+
+@media (max-width: 820px) {
+  .pk-seats { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+  .pk-felt { height: clamp(430px, 60vh, 560px); border-radius: 46% / 34%; margin: 4px 0; }
+  .pk-cards.mine .card.mini { --cw: 40px; }
+  .pk-seat.me { max-width: 120px; }
+  .pk-seat { min-width: 76px; max-width: 96px; padding: 3px 5px; }
+  .pk-name { font-size: .75rem; }
+  .pk-chips-line { font-size: .7rem; }
+  .pk-cards .card.mini { --cw: 26px; }
+  .pk-last { font-size: .65rem; }
+  .board { gap: 3px; }
+  .board .card.small { --cw: 33px; }
+  .board { gap: 2px; }
+  .pk-bet { font-size: .7rem; padding: 1px 6px; }
+}
