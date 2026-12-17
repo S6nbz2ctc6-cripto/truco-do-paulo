@@ -45,7 +45,8 @@ function handScore(game, seat) {
   return score;
 }
 
-function choosePlay(game, seat) {
+// order: recado do parceiro ('mata' = pode matar, 'deixa' = deixa comigo)
+function choosePlay(game, seat, order) {
   const h = game.hand;
   const team = teamOf(seat);
   const cards = [...h.hands[seat]].sort((a, b) => strength(a) - strength(b)); // fraca → forte
@@ -54,6 +55,13 @@ function choosePlay(game, seat) {
   const best = currentBest(h.plays);
   const lastToPlay = h.plays.length === game.n - 1;
   const canCover = h.tricks.length > 0;
+
+  const partner = (seat + 2) % 4;
+  const partnerStillToPlay = game.n === 4 && !h.plays.some((p) => p.seat === partner);
+  // Parceiro pediu para deixar com ele: joga a menor e guarda as boas
+  if (order === 'deixa' && partnerStillToPlay) return { card: lowest, covered: canCover && strength(lowest) < 5 && Math.random() < 0.3 };
+  // Parceiro pediu para matar: abre com a mais forte
+  if (order === 'mata' && !best) return { card: highest };
 
   // Abrindo a rodada
   if (!best) {
@@ -77,7 +85,7 @@ function choosePlay(game, seat) {
 }
 
 // Retorna a ação do robô sentado em `seat`
-function botAction(game, seat) {
+function botAction(game, seat, order = null) {
   const h = game.hand;
   if (h.phase === 'decision') {
     let sc = handScore(game, seat);
@@ -96,7 +104,7 @@ function botAction(game, seat) {
       const bluff = Math.random() < 0.07;
       if ((sc >= 4.5 && h.level === 0) || (sc >= 6 && Math.random() < 0.5) || bluff) return { type: 'raise' };
     }
-    return { type: 'play', ...choosePlay(game, seat) };
+    return { type: 'play', ...choosePlay(game, seat, order) };
   }
   return null;
 }
@@ -104,4 +112,4 @@ function botAction(game, seat) {
 const BOT_NAMES = ['Zé', 'Tião', 'Chico', 'Lurdinha', 'Dito', 'Nhá Rita'];
 const BOT_TAUNTS = ['Truco, marreco!', 'Vai encarar?', 'Desce, que eu tô com a boa!', 'Corre não, sô!', 'Agora o trem vai ficar bão!'];
 
-module.exports = { botAction, BOT_NAMES, BOT_TAUNTS };
+module.exports = { botAction, power, BOT_NAMES, BOT_TAUNTS };

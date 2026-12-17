@@ -4,7 +4,7 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
-const { TrucoGame, LADDER_NAMES } = require('./game');
+const { TrucoGame, LADDER_NAMES, strength } = require('./game');
 const { botAction, BOT_NAMES, BOT_TAUNTS } = require('./bots');
 const attachPoker = require('./poker-server');
 
@@ -52,6 +52,7 @@ function createRoom(mode) {
     code: newCode(), mode, players: new Map(), seats: [null, null, null, null],
     phase: 'lobby', game: null, games: [0, 0], chat: [], nextDealer: 0,
     handTimer: null, deleteTimer: null, botTimer: null,
+    sigHand: null, signals: {}, orders: {}, sigTimers: [],
   };
   rooms.set(room.code, room);
   return room;
@@ -93,7 +94,82 @@ function view(room, pid) {
     })),
     seats: room.seats.slice(0, room.mode).map((id) => (id ? room.players.get(id)?.pub : null)),
     game: room.game ? room.game.view(mySeat) : null,
+    partnerSignals: signalsOf(room, mySeat === null ? null : (mySeat + 2) % 4),
+    mySignals: signalsOf(room, mySeat),
+    partnerOrder: orderOf(room, mySeat === null ? null : (mySeat + 2) % 4),
+    myOrder: orderOf(room, mySeat),
   };
+}
+
+// ---------- Sinais pro parceiro (só no 2x2) ----------
+// Cartas que o jogador mostrou ao parceiro e que ainda estão na mão dele
+function signalsOf(room, seat) {
+  const g = room.game;
+  if (seat === null || room.mode !== 4 || !g || room.sigHand !== g.handNumber) return [];
+  const hand = g.hand.hands[seat] || [];
+  return (room.signals[seat] || []).filter((c) => hand.includes(c));
+}
+
+function orderOf(room, seat) {
+  const g = room.game;
+  if (seat === null || room.mode !== 4 || !g || room.sigHand !== g.handNumber) return null;
+  return room.orders[seat] || null;
+}
+
+const ORDER_NAMES = { mata: 'Mata!', deixa: 'Deixa comigo' };
+// Recado pro parceiro: 'mata' (pode matar) ou 'deixa' (deixa comigo, tenho carta forte)
+function giveOrder(room, seat, order) {
+  const g = room.game;
+  if (room.mode !== 4) return 'Recado só existe no 2 contra 2.';
+  if (!g || room.phase !== 'playing' || g.over || g.hand.phase === 'done') return 'Agora não dá para dar recado.';
+  if (!ORDER_NAMES[order]) return 'Recado inválido.';
+  if (room.orders[seat] === order) return null;
+  room.orders[seat] = order;
+  io.to(room.code).emit('sinalFeito', { seat, order: true });
+  system(room, `😉 ${nameAt(room, seat)} deu sinal pro parceiro.`);
+  return null;
+}
+
+function giveSignal(room, seat, card) {
+  const g = room.game;
+  if (room.mode !== 4) return 'Sinal só existe no 2 contra 2.';
+  if (!g || room.phase !== 'playing' || g.over || g.hand.phase === 'done') return 'Agora não dá para dar sinal.';
+  if (!g.hand.hands[seat].includes(card)) return 'Essa carta não está na sua mão.';
+  const list = room.signals[seat] || (room.signals[seat] = []);
+  if (list.includes(card)) return null;
+  list.push(card);
+  io.to(room.code).emit('sinalFeito', { seat });
+  system(room, `😉 ${nameAt(room, seat)} deu sinal pro parceiro.`);
+  return null;
+}
+
+// Começo de cada mão: zera os sinais; robô com parceiro humano mostra as cartas boas
+function newHandSignals(room) {
+  const g = room.game;
+  if (!g || room.sigHand === g.handNumber) return;
+  room.sigHand = g.handNumber;
+  room.signals = {};
+  room.orders = {};
+  room.sigTimers.forEach(clearTimeout);
+  room.sigTimers = [];
+  if (room.mode !== 4) return;
+  for (let s = 0; s < 4; s++) {
+    const partner = playerAt(room, (s + 2) % 4);
+    if (!playerAt(room, s)?.bot || !partner || partner.bot) continue;
+    const good = g.hand.hands[s].filter((c) => strength(c) >= 6); // 3 e manilhas
+    // recado: tem Zap ou 7 copas → "deixa comigo"; sem 3 nem manilha → "mata"
+    const order = g.hand.hands[s].some((c) => strength(c) >= 14) ? 'deixa' : good.length === 0 ? 'mata' : null;
+    if (order) room.sigTimers.push(setTimeout(() => {
+      if (room.game !== g || room.sigHand !== g.handNumber) return;
+      if (!giveOrder(room, s, order)) broadcast(room);
+    }, 900 + Math.random() * 600));
+    good.forEach((card, i) => {
+      room.sigTimers.push(setTimeout(() => {
+        if (room.game !== g || room.sigHand !== g.handNumber || !g.hand.hands[s].includes(card)) return;
+        if (!giveSignal(room, s, card)) broadcast(room);
+      }, 1200 + i * 900 + Math.random() * 800));
+    });
+  }
 }
 
 function broadcast(room) {
@@ -146,6 +222,7 @@ function handleEvent(room, e) {
 function afterGameAction(room) {
   const g = room.game;
   if (g) for (const e of g.drainEvents()) handleEvent(room, e);
+  newHandSignals(room);
   if (g && g.hand.phase === 'done' && !g.over && !room.handTimer) {
     room.handTimer = setTimeout(() => {
       room.handTimer = null;
@@ -184,7 +261,7 @@ function scheduleBots(room) {
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
     if (room.game !== g || botToAct(room) !== seat) return;
-    const a = botAction(g, seat);
+    const a = botAction(g, seat, room.mode === 4 ? orderOf(room, (seat + 2) % 4) : null);
     let err = 'sem ação';
     if (a?.type === 'play') err = g.play(seat, a.card, a.covered);
     else if (a?.type === 'raise') err = g.raise(seat);
@@ -440,6 +517,20 @@ io.on('connection', (socket) => {
   on('raise', gameAction((g, seat) => g.raise(seat)));
   on('respond', gameAction((g, seat, d) => g.respond(seat, d.answer)));
   on('decide', gameAction((g, seat, d) => g.decide(seat, !!d.play)));
+
+  on('sinal', (room, p, d) => {
+    if (p.seat === null || p.seat >= room.mode) return 'Você está só assistindo.';
+    const err = giveSignal(room, p.seat, String(d.card || ''));
+    if (err) return err;
+    broadcast(room);
+  });
+
+  on('recado', (room, p, d) => {
+    if (p.seat === null || p.seat >= room.mode) return 'Você está só assistindo.';
+    const err = giveOrder(room, p.seat, String(d.order || ''));
+    if (err) return err;
+    broadcast(room);
+  });
 
   on('chat', (room, p, d) => {
     const text = String(d.text || '').trim().slice(0, 300);
