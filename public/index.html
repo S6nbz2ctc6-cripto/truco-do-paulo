@@ -56,6 +56,8 @@
         <li>Partida até <b>12 pontos</b>.</li>
         <li><b>Mão de onze</b>: o time com 11 vê as cartas do parceiro e decide jogar (vale 3) ou correr (adversário ganha 1). Não vale truco.</li>
         <li>A partir da 2ª rodada dá para jogar carta <b>coberta</b> (virada para baixo, não vale nada).</li>
+        <li>No <b>2 contra 2</b> tem o quadrinho <b>😉 Sinal pro parceiro</b>: toque numa carta e só o seu parceiro vê. Do outro lado tem o <b>recado</b>: 👉 <b>Mata!</b> (pode matar) ou ✋ <b>Deixa comigo</b> (eu tenho carta forte). A mesa só fica sabendo que você deu sinal.</li>
+        <li>Os <b>feijões</b> no meio da mesa são os tentos: quem ganha pontos puxa os seus. O botão 🎵 lá em cima liga e desliga os sons.</li>
         <li>Sem gente suficiente? Coloque <b>robôs</b> nos lugares vazios, ou use "Jogar sozinho".</li>
       </ul>
     </details>
@@ -71,6 +73,7 @@
     </div>
     <div id="scoreboard" class="scoreboard"></div>
     <div class="tb-right">
+      <button id="btnSfx" class="icon-btn" title="Sons do jogo">🎵</button>
       <button id="btnMic" class="icon-btn" title="Ligar/desligar microfone">🎙️</button>
       <button id="btnSpeaker" class="icon-btn" title="Silenciar/ouvir os outros">🔊</button>
       <button id="btnChatToggle" class="icon-btn chat-toggle" title="Chat">💬<span id="unread" class="badge hidden"></span></button>
@@ -96,7 +99,11 @@
       <!-- Mesa -->
       <div id="table" class="hidden">
         <div id="felt" class="felt">
+          <div id="beans" class="beans"></div>
+          <div id="slap" class="slap hidden">✋</div>
+          <div id="pullHand" class="pull-hand hidden">🤚</div>
           <div class="pos top" id="pos-top"></div>
+          <div id="partnerSig" class="partner-sig"></div>
           <div class="pos left" id="pos-left"></div>
           <div class="pos right" id="pos-right"></div>
           <div class="center">
@@ -108,7 +115,11 @@
         <div id="actions" class="actions"></div>
         <div class="me-area">
           <div id="myTag" class="mytag"></div>
-          <div id="myHand" class="hand"></div>
+          <div class="hand-row">
+            <div id="orderBox" class="signal-box order-box hidden"></div>
+            <div id="myHand" class="hand"></div>
+            <div id="signalBox" class="signal-box hidden"></div>
+          </div>
         </div>
       </div>
     </section>

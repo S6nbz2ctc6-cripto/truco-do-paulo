@@ -28,6 +28,7 @@ let wantRoom = null;     // sala em que queremos estar (para reconectar)
 let createMode = 4;
 let covering = false;
 let unread = 0;
+const signalFlash = {}; // seat -> até quando mostrar "deu sinal"
 
 // ---------- utilidades ----------
 function toast(msg, ms = 2600) {
@@ -143,6 +144,7 @@ $('#btnJoinInvite').onclick = () => joinByCode(inviteCode);
 $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode($('#joinCode').value); });
 
 function enterRoom(code) {
+  sfx.init();
   wantRoom = code;
   store.set('room', code);
   history.replaceState(null, '', '?sala=' + code);
@@ -187,6 +189,14 @@ $('#btnCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(link); toast('Link copiado! Mande para os amigos.'); }
   catch { prompt('Copie o link:', link); }
 };
+$('#btnSfx').onclick = () => {
+  sfx.on = !sfx.on;
+  store.set('sfx', sfx.on ? null : 'off');
+  if (sfx.on) { sfx.init(); sfx.play('bean'); }
+  else if (window.speechSynthesis) speechSynthesis.cancel();
+  toast(sfx.on ? '🎵 Sons ligados' : '🔕 Sons desligados');
+  render();
+};
 $('#btnMic').onclick = () => (voice.micOn ? voice.stopMic(true) : voice.startMic());
 $('#btnSpeaker').onclick = () => voice.setDeaf(!voice.deaf);
 $('#btnChatToggle').onclick = () => toggleChat(true);
@@ -220,7 +230,7 @@ function addMsg(m) {
   if (!m.system && !chatVisible()) { unread++; updateUnread(); }
 }
 socket.on('chatHistory', (list) => { $('#messages').innerHTML = ''; list.forEach(addMsg); $('#messages').scrollTop = 1e9; unread = 0; updateUnread(); });
-socket.on('chat', addMsg);
+socket.on('chat', (m) => { addMsg(m); if (!m.system && m.pub !== room?.myPub) sfx.play('chat'); });
 $('#chatForm').onsubmit = (e) => {
   e.preventDefault();
   const text = $('#chatInput').value.trim();
@@ -230,6 +240,7 @@ $('#chatForm').onsubmit = (e) => {
 };
 
 socket.on('shout', ({ text, seat }) => {
+  shoutEffects(text, seat);
   const s = $('#shout');
   s.innerHTML = '';
   s.append(document.createTextNode(text));
@@ -242,16 +253,23 @@ socket.on('shout', ({ text, seat }) => {
 });
 
 // ---------- estado da sala ----------
+let lastPartnerOrder = null;
 socket.on('room', (r) => {
+  const old = room;
+  if (r.partnerOrder && r.partnerOrder !== lastPartnerOrder) toast('😉 Recado do parceiro: ' + ORDER_LABEL[r.partnerOrder], 3500);
+  lastPartnerOrder = r.partnerOrder || null;
   room = r;
   render();
   voice.sync();
+  effects(old, r);
 });
 
 function render() {
   if (!room) return;
   $('#roomCode').textContent = room.code;
   renderScore();
+  $('#btnSfx').textContent = sfx.on ? '🎵' : '🔕';
+  $('#btnSfx').title = sfx.on ? 'Sons ligados (clique para desligar)' : 'Sons desligados (clique para ligar)';
   $('#btnMic').classList.toggle('on', voice.micOn);
   $('#btnMic').textContent = voice.micOn ? '🎙️' : '🎙️';
   $('#btnMic').title = voice.micOn ? 'Microfone LIGADO (clique para desligar)' : 'Microfone desligado (clique para ligar)';
@@ -355,6 +373,7 @@ function renderTable() {
 
   // Jogadores ao redor
   for (const p of ['top', 'left', 'right']) $('#pos-' + p).innerHTML = '';
+  $('#partnerSig').innerHTML = '';
   for (let s = 0; s < n; s++) {
     const pos = relPos(s);
     const pl = playerAtSeat(s);
@@ -362,6 +381,7 @@ function renderTable() {
     if (g.dealer === s) tag.append(el('span', 'dealer', 'D'));
     tag.append(document.createTextNode((pl?.name || `Jogador ${s + 1}`) + (pl && !pl.connected ? ' (offline)' : '')));
     if (pl?.mic) tag.append(el('span', 'mic-ico', '🎙️'));
+    if (signalFlash[s] > Date.now()) tag.append(el('span', 'sig-flash', '😉 sinal'));
     tag.title = (g.dealer === s ? 'Embaralhou esta mão. ' : '') + (s % 2 === mt ? 'Seu time' : 'Time adversário');
     if (pos === 'bottom') {
       const mine = $('#myTag');
@@ -379,8 +399,22 @@ function renderTable() {
       const backs = el('div', 'backs');
       for (let i = 0; i < g.handCounts[s]; i++) backs.append(cardEl(null, 'mini'));
       box.append(tag, backs);
+      // sinal que o parceiro me mostrou
+      if (mySeat !== null && n === 4 && s === (mySeat + 2) % 4 && (room.partnerSignals?.length || room.partnerOrder)) {
+        const sig = el('div', 'sig-recv');
+        sig.append(el('div', 'sig-title', '😉 Sinal do parceiro'));
+        if (room.partnerOrder) sig.append(el('div', 'order-recv ' + room.partnerOrder, ORDER_LABEL[room.partnerOrder]));
+        if (room.partnerSignals?.length) {
+          const row = el('div', 'partner-hand');
+          room.partnerSignals.forEach((c) => row.append(cardEl(c)));
+          sig.append(row);
+        }
+        $('#partnerSig').append(sig); // no canto da mesa, sem cobrir as cartas
+      }
     }
   }
+
+  $('#felt').classList.toggle('has-sig', !!$('#partnerSig').firstChild);
 
   // Centro: cartas da rodada atual (ou a última rodada fechada)
   const pile = $('#pile');
@@ -420,7 +454,9 @@ function renderTable() {
   const seated = mySeat !== null;
 
   if (room.phase === 'gameover' || g.over) {
-    status.textContent = `🏆 ${teamName(g.winner)} venceu! (${teamMembers(g.winner)})`;
+    const mt0 = myTeam();
+    const winText = mt0 === null ? `${teamName(g.winner)} venceu` : g.winner === mt0 ? "Nós vencemos" : "Eles venceram";
+    status.textContent = `🏆 ${winText}! (${teamMembers(g.winner)})`;
     btn('Nova partida', 'primary big', () => send('start'));
     btn('Voltar ao lobby', '', () => send('toLobby'));
   } else if (g.phase === 'decision') {
@@ -474,7 +510,64 @@ function renderTable() {
     if (canPlay) ce.onclick = () => { send('play', { card: c, covered: covering }); covering = false; };
     hand.append(ce);
   }
+  renderSignalBox(g);
 }
+
+const ORDER_LABEL = { mata: '👉 MATA!', deixa: '✋ DEIXA COMIGO' };
+
+// Quadrinho do recado: "mata" ou "deixa comigo" (só no 2x2)
+function renderOrderBox(show) {
+  const box = $('#orderBox');
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  box.innerHTML = '';
+  box.append(el('div', 'sig-title', '👆 Recado pro parceiro'));
+  const opts = [
+    ['mata', '👉 Mata!', 'Pode matar: faz a primeira'],
+    ['deixa', '✋ Deixa comigo', 'Eu tenho carta forte'],
+  ];
+  for (const [key, label, title] of opts) {
+    const b = el('button', 'btn order-btn ' + key + (room.myOrder === key ? ' on' : ''), label);
+    b.title = title;
+    b.onclick = () => send('recado', { order: key });
+    box.append(b);
+  }
+  box.append(el('div', 'sig-hint', room.myOrder ? 'Só o parceiro vê ✓' : 'Só o parceiro vê'));
+}
+
+// Quadrinho para mostrar as cartas ao parceiro (só no 2x2)
+function renderSignalBox(g) {
+  const box = $('#signalBox');
+  const show = room.mode === 4 && room.mySeat !== null && !g.over && room.phase === 'playing' && g.phase !== 'done' && g.myHand.length > 0;
+  box.classList.toggle('hidden', !show);
+  renderOrderBox(show);
+  if (!show) return;
+  box.innerHTML = '';
+  box.append(el('div', 'sig-title', '😉 Sinal pro parceiro'));
+  const row = el('div', 'sig-cards');
+  const sent = new Set(room.mySignals || []);
+  for (const c of g.myHand) {
+    const ce = cardEl(c, 'sig-card' + (sent.has(c) ? ' sent' : ''));
+    if (sent.has(c)) ce.title = 'Seu parceiro já viu esta carta';
+    else {
+      ce.title = 'Mostrar esta carta só para o parceiro';
+      ce.onclick = () => send('sinal', { card: c });
+    }
+    row.append(ce);
+  }
+  box.append(row);
+  box.append(el('div', 'sig-hint', sent.size ? 'Só o parceiro vê ✓' : 'Toque na carta: só o parceiro vê'));
+}
+
+socket.on('sinalFeito', ({ seat, order }) => {
+  signalFlash[seat] = Date.now() + 3500;
+  if (room && room.mySeat !== null && room.mode === 4 && seat === (room.mySeat + 2) % 4) {
+    if (!order) toast('😉 Seu parceiro te deu sinal! Olhe as cartas dele lá em cima.');
+    if (navigator.vibrate) navigator.vibrate(80);
+  }
+  render();
+  setTimeout(render, 3600);
+});
 
 function isTurn(g, s) {
   if (g.over) return false;
@@ -600,3 +693,239 @@ const voice = {
 socket.on('signal', ({ from, data }) => {
   voice.queue = voice.queue.then(() => voice.handle(from, data)).catch((e) => console.warn(e));
 });
+
+// ---------- Sons do jogo (gerados na hora, sem arquivos) ----------
+const sfx = {
+  on: store.get('sfx') !== 'off',
+  ctx: null,
+  master: null,
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.7;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  },
+  noiseBuf() {
+    if (this._nb) return this._nb;
+    const c = this.ctx, b = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return (this._nb = b);
+  },
+  noise(t, dur, type, freq, vol) {
+    const c = this.ctx, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = this.noiseBuf();
+    f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.02);
+  },
+  tone(t, f1, f2, dur, vol, type = 'sine') {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f1, t);
+    if (f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  play(name, delay = 0) {
+    if (!this.on) return;
+    this.init();
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + 0.01 + delay;
+    const notes = (list, gap, dur, vol) => list.forEach((f, i) => this.tone(t + i * gap, f, f, dur, vol, 'triangle'));
+    switch (name) {
+      case 'card': // carta batendo na mesa
+        this.noise(t, 0.07, 'highpass', 1800, 0.5);
+        this.noise(t + 0.015, 0.06, 'lowpass', 500, 0.5);
+        break;
+      case 'shuffle': // embaralhando
+        for (let i = 0; i < 12; i++) this.noise(t + i * 0.045 + Math.random() * 0.012, 0.05, 'bandpass', 2200 + Math.random() * 800, 0.3);
+        for (let i = 0; i < 3; i++) this.noise(t + 0.62 + i * 0.09, 0.06, 'lowpass', 700, 0.4);
+        break;
+      case 'slap': // tapa na mesa
+        this.noise(t, 0.14, 'lowpass', 1400, 1.0);
+        this.noise(t, 0.05, 'highpass', 2500, 0.7);
+        this.tone(t, 120, 45, 0.22, 1.0);
+        break;
+      case 'bean': // feijão caindo
+        this.tone(t, 2100 + Math.random() * 500, 1300, 0.05, 0.22, 'triangle');
+        this.noise(t, 0.025, 'highpass', 3500, 0.18);
+        break;
+      case 'accept': notes([523, 784], 0.12, 0.2, 0.25); break;
+      case 'run': this.tone(t, 440, 160, 0.5, 0.25, 'triangle'); break;
+      case 'turn': notes([880, 1175], 0.12, 0.16, 0.12); break;
+      case 'chat': this.tone(t, 1200, 1700, 0.07, 0.1); break;
+      case 'win': notes([523, 659, 784, 1047, 784, 1047], 0.13, 0.3, 0.25); break;
+      case 'lose': notes([392, 349, 311, 262], 0.18, 0.35, 0.2); break;
+    }
+  },
+  // grito falado (voz do próprio celular/computador)
+  say(text) {
+    if (!this.on || !window.speechSynthesis) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'pt-BR';
+      const v = speechSynthesis.getVoices().find((x) => /^pt/i.test(x.lang));
+      if (v) u.voice = v;
+      u.rate = 1.15; u.pitch = 0.9; u.volume = 1;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    } catch {}
+  },
+};
+document.addEventListener('pointerdown', () => sfx.init());
+
+// ---------- Mão batendo na mesa ----------
+const SLAP_POS = { bottom: [50, 78], top: [50, 22], left: [20, 50], right: [80, 50] };
+function shoutEffects(text, seat) {
+  if (/^(TRUCO|SEIS|NOVE|DOZE)/.test(text)) {
+    const felt = $('#felt');
+    const s = $('#slap');
+    let pos = 'bottom';
+    if (room?.game && seat !== null && seat !== undefined) {
+      const n = room.game.n, base = room.mySeat ?? 0;
+      pos = positionsFor(n)[(seat - base + n) % n];
+    }
+    const [x, y] = SLAP_POS[pos];
+    s.style.left = x + '%';
+    s.style.top = y + '%';
+    s.classList.remove('hidden', 'go');
+    void s.offsetWidth;
+    s.classList.add('go');
+    felt.classList.remove('shake');
+    setTimeout(() => { felt.classList.add('shake'); sfx.play('slap'); }, 260);
+    setTimeout(() => sfx.say(text.replace('!', '').toLowerCase() + '!'), 420);
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => { s.classList.add('hidden'); felt.classList.remove('shake'); }, 1500);
+  } else if (/DESCE/.test(text)) { sfx.play('accept'); sfx.say('Desce!'); }
+  else if (/CORREU/.test(text)) { sfx.play('run'); sfx.say('Correu!'); }
+}
+
+// ---------- Feijões (tentos) ----------
+const BEANS = 30;
+const beans = {
+  els: [],
+  owner: [],   // 'pot' | 0 | 1
+  idx: [],     // posição dentro do monte
+  ensure() {
+    if (this.els.length) return;
+    const layer = $('#beans');
+    for (let i = 0; i < BEANS; i++) {
+      const b = el('span', 'bean');
+      b.style.setProperty('--rot', Math.floor(Math.random() * 180) + 'deg');
+      layer.append(b);
+      this.els.push(b);
+      this.owner.push('pot');
+      this.idx.push(i);
+    }
+    for (const t of ['mine', 'theirs']) layer.append(el('span', 'bean-label ' + t));
+  },
+  // centro de cada monte (em % da mesa)
+  anchor(owner) {
+    if (owner === 'pot') return this.potAnchor();
+    const mine = (room?.mySeat ?? 0) % 2;
+    return owner === mine ? [10, 89] : [90, 89];
+  },
+  // centro do monte = meio da área onde as cartas são jogadas
+  potAnchor() {
+    const f = $('#felt').getBoundingClientRect(), p = $('#pile').getBoundingClientRect();
+    if (!f.width || !p.width) return [50, 55];
+    return [((p.left + p.width / 2 - f.left) / f.width) * 100, ((p.top + p.height / 2 - f.top) / f.height) * 100];
+  },
+  // mãozinha que puxa os feijões do monte para o time
+  pull(team, wait) {
+    const h = $('#pullHand');
+    const f = $('#felt').getBoundingClientRect();
+    const [px, py] = this.anchor('pot'), [tx, ty] = this.anchor(team);
+    const ang = (Math.atan2(((py - ty) * f.height) / 100, ((px - tx) * f.width) / 100) * 180) / Math.PI + 90;
+    clearTimeout(this.ht1); clearTimeout(this.ht2); clearTimeout(this.ht3);
+    h.className = 'pull-hand instant';
+    h.style.left = px + '%';
+    h.style.top = py + '%';
+    h.style.transform = `translate(-50%, -50%) rotate(${ang.toFixed(0)}deg)`;
+    void h.offsetWidth;
+    h.className = 'pull-hand appear';
+    this.ht1 = setTimeout(() => { h.style.left = tx + '%'; h.style.top = ty + '%'; }, wait);
+    this.ht2 = setTimeout(() => h.classList.add('fade'), wait + 950);
+    this.ht3 = setTimeout(() => h.classList.add('hidden'), wait + 1350);
+  },
+  place(i) {
+    const [x, y] = this.anchor(this.owner[i]);
+    const k = this.idx[i];
+    const ang = k * 2.39996, r = 4.6 * Math.sqrt(k + 0.3);
+    this.els[i].style.left = `calc(${x}% + ${(Math.cos(ang) * r * 1.5).toFixed(1)}px)`;
+    this.els[i].style.top = `calc(${y}% + ${(Math.sin(ang) * r * 0.75).toFixed(1)}px)`;
+  },
+  set(score, animate) {
+    this.ensure();
+    let moved = [];
+    for (const t of [0, 1]) {
+      const want = Math.max(0, Math.min(score[t] || 0, 14));
+      const have = this.els.map((_, i) => i).filter((i) => this.owner[i] === t).sort((a, b) => this.idx[a] - this.idx[b]);
+      if (have.length > want) {
+        for (const i of have.slice(want)) { this.owner[i] = 'pot'; moved.push(i); }
+      } else if (have.length < want) {
+        const pot = this.els.map((_, i) => i).filter((i) => this.owner[i] === 'pot').sort((a, b) => this.idx[b] - this.idx[a]);
+        pot.slice(0, want - have.length).forEach((i, k) => { this.owner[i] = t; this.idx[i] = have.length + k; moved.push(i); });
+      }
+    }
+    // reorganiza o monte do meio
+    const pot = this.els.map((_, i) => i).filter((i) => this.owner[i] === 'pot');
+    pot.sort((a, b) => this.idx[a] - this.idx[b]).forEach((i, k) => { if (!moved.includes(i)) this.idx[i] = k; });
+    let k = pot.filter((i) => !moved.includes(i)).length;
+    for (const i of moved) if (this.owner[i] === 'pot') this.idx[i] = k++;
+    // feijões que vão para um time: a mãozinha pega no monte e puxa
+    const pulled = {};
+    for (const i of moved) if (this.owner[i] !== 'pot') (pulled[this.owner[i]] = pulled[this.owner[i]] || []).push(i);
+    const WAIT = 500;
+    this.els.forEach((b, i) => {
+      const m = moved.indexOf(i);
+      b.classList.toggle('instant', !animate);
+      if (animate && m >= 0 && this.owner[i] !== 'pot') {
+        const k = pulled[this.owner[i]].indexOf(i);
+        b.style.transitionDelay = k * 0.04 + 's';
+        setTimeout(() => this.place(i), WAIT);
+        setTimeout(() => sfx.play('bean'), WAIT + 350 + k * 110);
+      } else {
+        b.style.transitionDelay = animate && m >= 0 ? m * 0.05 + 's' : '0s';
+        this.place(i);
+      }
+    });
+    if (animate) for (const t in pulled) this.pull(Number(t), WAIT);
+    const mine = (room?.mySeat ?? 0) % 2;
+    const lbl = (t) => (room?.mySeat === null ? 'Time ' + (t + 1) : t === mine ? 'Nós' : 'Eles') + ' ' + (score[t] || 0);
+    const lm = $('#beans .bean-label.mine'), lt = $('#beans .bean-label.theirs');
+    lm.textContent = lbl(mine); lt.textContent = lbl(1 - mine);
+    lm.style.left = '10%'; lt.style.left = '90%';
+  },
+};
+
+// a mesa mudou de tamanho: reposiciona sem animar
+window.addEventListener('resize', () => beans.els.forEach((b, i) => { b.classList.add('instant'); beans.place(i); }));
+
+// ---------- Efeitos a cada atualização da mesa ----------
+const cardsPlayed = (g) => g.tricks.reduce((a, t) => a + t.plays.length, 0) + g.plays.length;
+function effects(old, r) {
+  const g = r.game;
+  if (!g || r.phase === 'lobby') return;
+  const og = old && old.code === r.code ? old.game : null;
+  beans.set(g.score, !!og);
+  if (!og) return;
+  if (g.handNumber !== og.handNumber) sfx.play('shuffle', 0.2);
+  else if (cardsPlayed(g) > cardsPlayed(og)) sfx.play('card');
+  const myTurn = (x) => x.phase === 'play' && !x.over && x.turn === r.mySeat;
+  if (r.mySeat !== null && myTurn(g) && !myTurn(og)) sfx.play('turn', 0.35);
+  if (g.over && !og.over) {
+    const mt = r.mySeat === null ? null : r.mySeat % 2;
+    setTimeout(() => sfx.play(mt === null || g.winner === mt ? 'win' : 'lose'), 900);
+  }
+}
